@@ -1,0 +1,180 @@
+%YAML 1.1
+---
+
+# This file is tuned for a single-host VPS running NPMplus + CrowdSec.
+# Replace placeholders before production use.
+#
+# Helpful host commands:
+# - Public IP: curl -4 ifconfig.me
+# - Network interfaces: ip -brief link
+# - Listening ports: ss -tulpen
+
+# Network variables
+vars:
+  address-groups:
+    # HOME_NET = IP/CIDR that Suricata should treat as "your protected network".
+    # Single VPS example: "[203.0.113.10/32]"
+    # Private LAN example: "[10.0.0.0/24,192.168.1.0/24]"
+    HOME_NET: "[YOUR_VPS_IP/32]"
+
+    # EXTERNAL_NET = everything that is not HOME_NET.
+    # Usually keep this as-is.
+    EXTERNAL_NET: "!$HOME_NET"
+    
+    # Service groups below are used by many Suricata rules to classify traffic.
+    # For a single VPS hosting your services, keeping these at HOME_NET is correct.
+    HTTP_SERVERS: "$HOME_NET"
+    SMTP_SERVERS: "$HOME_NET"
+    SQL_SERVERS: "$HOME_NET"
+    DNS_SERVERS: "$HOME_NET"
+    TELNET_SERVERS: "$HOME_NET"
+    AIM_SERVERS: "$EXTERNAL_NET"
+    DC_SERVERS: "$HOME_NET"
+    DNP3_SERVER: "$HOME_NET"
+    DNP3_CLIENT: "$HOME_NET"
+    MODBUS_CLIENT: "$HOME_NET"
+    MODBUS_SERVER: "$HOME_NET"
+    ENIP_CLIENT: "$HOME_NET"
+    ENIP_SERVER: "$HOME_NET"
+    
+  port-groups:
+    # Add ports here if your stack listens on non-standard ports.
+    # Use "ss -tulpen" on the host to list active listening ports.
+    HTTP_PORTS: "80,443,81,8080,8443"
+    SHELLCODE_PORTS: "!80"
+    ORACLE_PORTS: "1521"
+    SSH_PORTS: "22"
+    DNP3_PORTS: "20000"
+    MODBUS_PORTS: "502"
+    FILE_DATA_PORTS: "[$HTTP_PORTS,110,143]"
+    FTP_PORTS: "21"
+    GENEVE_PORTS: "6081"
+    VXLAN_PORTS: "4789"
+    TEREDO_PORTS: "3544"
+
+# Default directories
+# Keep these defaults because docker-compose maps the matching directories.
+default-log-dir: /var/log/suricata/
+default-rule-path: /var/lib/suricata/rules
+
+rule-files:
+  - suricata.rules
+
+# Logging outputs
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      
+      types:
+        - alert:
+            payload: yes
+            payload-printable: yes
+            packet: yes
+            metadata: yes
+            
+        - http:
+            extended: yes
+            
+        - dns:
+            query: yes
+            answer: yes
+            
+        - tls:
+            extended: yes
+            
+        - files:
+            force-magic: yes
+            
+        - drop:
+            alerts: yes
+            
+        - smtp:
+        - ssh:
+        - flow:
+
+  - stats:
+      enabled: yes
+      filename: stats.log
+      interval: 60
+
+# Application layer protocols
+app-layer:
+  protocols:
+    http:
+      enabled: yes
+      memcap: 64mb
+      
+    tls:
+      enabled: yes
+      
+    dns:
+      tcp:
+        enabled: yes
+      udp:
+        enabled: yes
+          
+    ssh:
+      enabled: yes
+      
+    smtp:
+      enabled: yes
+      
+    ftp:
+      enabled: yes
+      
+    # Disable industrial protocols
+    dnp3:
+      enabled: no
+      
+    modbus:
+      enabled: no
+      
+    enip:
+      enabled: no
+
+# Packet capture
+af-packet:
+  # Set this to the same interface as SURICATA_INTERFACE in your .env.
+  # Find your interface with: ip -brief link
+  # Common names: eth0, ens18, ens3
+  - interface: eth0
+    cluster-id: 99
+    cluster-type: cluster_flow
+    defrag: yes
+
+# Stream engine
+stream:
+  memcap: 64mb
+  checksum-validation: yes
+  reassembly:
+    memcap: 256mb
+    depth: 1mb
+
+# Flow settings  
+flow:
+  memcap: 128mb
+  hash-size: 65536
+
+# Detection engine
+detect:
+  profile: medium
+  sgh-mpm-context: auto
+  inspection-recursion-limit: 3000
+
+# Logging level
+logging:
+  default-log-level: notice
+  outputs:
+  - console:
+      enabled: yes
+  - file:
+      enabled: yes
+      level: info
+      filename: suricata.log
+
+# Stats
+stats:
+  enabled: yes
+  interval: 60

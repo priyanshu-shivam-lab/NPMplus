@@ -1,0 +1,42 @@
+services:
+  npmplus:
+    container_name: npmplus
+    image: zoeyvid/npmplus:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - TZ=${TZ:-UTC}
+      - ACME_EMAIL=${ACME_EMAIL:-admin@example.com}
+      - LOGROTATE=true
+    volumes:
+      - ./npm-data:/data
+
+  crowdsec:
+    container_name: crowdsec
+    image: crowdsecurity/crowdsec:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - GID=1000
+      - USE_WAL=true
+      - COLLECTIONS=ZoeyVid/npmplus crowdsecurity/http-cve crowdsecurity/whitelist-good-actors crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules crowdsecurity/suricata
+    volumes:
+      - ./crowdsec-conf:/etc/crowdsec
+      - ./crowdsec-data:/var/lib/crowdsec/data
+      - ./npm-data/nginx/logs:/var/log/npmplus:ro
+      - ./suricata-logs:/var/log/suricata:ro
+
+  suricata:
+    container_name: suricata
+    image: jasonish/suricata:latest
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    volumes:
+      - ./suricata-conf:/etc/suricata
+      - ./suricata-logs:/var/log/suricata
+      - ./suricata-logs/rules:/var/lib/suricata/rules
+    command: -c /etc/suricata/suricata.yaml -i ${SURICATA_INTERFACE:-eth0}
